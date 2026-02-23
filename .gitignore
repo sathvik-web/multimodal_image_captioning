@@ -1,0 +1,17 @@
+# Virtual environment
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# HuggingFace cache
+.cache/
+*.safetensors
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment files
+.env
