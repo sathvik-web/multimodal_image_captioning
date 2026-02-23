@@ -1,57 +1,31 @@
+from transformers import BlipProcessor, BlipForConditionalGeneration
+from PIL import Image
 import torch
-import torch.nn as nn
-import torchvision.models as models
 
-device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+class ImageCaptioner:
+    def __init__(self):
+        self.processor = None
+        self.model = None
+        self.device = "cuda" if torch.cuda.is_available() else "cpu"
 
+    def load_model(self):
+        if self.model is None:
+            self.processor = BlipProcessor.from_pretrained("Salesforce/blip-image-captioning-base")
+            self.model = BlipForConditionalGeneration.from_pretrained(
+                "Salesforce/blip-image-captioning-base"
+            ).to(self.device)
 
-# -----------------------
-# CNN Encoder
-# -----------------------
-class EncoderCNN(nn.Module):
-    def __init__(self, embed_size):
-        super().__init__()
-        resnet = models.resnet50(weights="DEFAULT")
-        modules = list(resnet.children())[:-1]
-        self.resnet = nn.Sequential(*modules)
-        self.linear = nn.Linear(2048, embed_size)
+    def generate_caption(self, image: Image.Image, method="beam"):
+        if self.model is None:
+            self.load_model()
 
-    def forward(self, images):
-        with torch.no_grad():
-            features = self.resnet(images)
-        features = features.view(features.size(0), -1)
-        features = self.linear(features)
-        return features
+        inputs = self.processor(image, return_tensors="pt").to(self.device)
 
+        if method == "greedy":
+            out = self.model.generate(**inputs, max_length=50, num_beams=1)
+        else:
+            out = self.model.generate(**inputs, max_length=50, num_beams=5)
 
-# -----------------------
-# Transformer Decoder
-# -----------------------
-class DecoderTransformer(nn.Module):
-    def __init__(self, embed_size, vocab_size):
-        super().__init__()
+        return self.processor.decode(out[0], skip_special_tokens=True)
 
-        self.embedding = nn.Embedding(vocab_size, embed_size)
-
-        decoder_layer = nn.TransformerDecoderLayer(
-            d_model=embed_size,
-            nhead=8
-        )
-
-        self.transformer = nn.TransformerDecoder(
-            decoder_layer,
-            num_layers=2
-        )
-
-        self.fc = nn.Linear(embed_size, vocab_size)
-
-    def forward(self, features, captions):
-        embeddings = self.embedding(captions)
-        features = features.unsqueeze(0)
-
-        output = self.transformer(
-            embeddings.permute(1, 0, 2),
-            features
-        )
-
-        return self.fc(output.permute(1, 0, 2))
+captioner = ImageCaptioner()
